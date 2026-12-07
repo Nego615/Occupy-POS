@@ -1,4 +1,4 @@
-import { createContext, useContext, type ElementType, type ReactNode } from 'react';
+import { createContext, useContext, type CSSProperties, type ElementType, type ReactNode } from 'react';
 import { costCurrency, formatCurrency, type Currency } from '../lib/currency';
 
 type MonoProps = {
@@ -6,6 +6,7 @@ type MonoProps = {
   /** Element to render as. Defaults to <span>. */
   as?: ElementType;
   className?: string;
+  style?: CSSProperties;
 };
 
 /**
@@ -13,8 +14,12 @@ type MonoProps = {
  * this (or an explicit `.mono` class). Tabular figures stop digits jittering
  * when a total updates, which is what makes a register feel trustworthy.
  */
-export function Mono({ children, as: Tag = 'span', className }: MonoProps) {
-  return <Tag className={className ? `mono ${className}` : 'mono'}>{children}</Tag>;
+export function Mono({ children, as: Tag = 'span', className, style }: MonoProps) {
+  return (
+    <Tag className={className ? `mono ${className}` : 'mono'} style={style}>
+      {children}
+    </Tag>
+  );
 }
 
 // A currency for every Money inside — see InCurrency.
@@ -49,7 +54,12 @@ export function BigMoney({ value, currency, className }: { value: number; curren
   const text = formatMoney(value, currency ?? inherited);
   const split = /^(.*d)([.,]d{2})(D*)$/.exec(text);
   return (
-    <Mono className={className ? `money money--big ${className}` : "money money--big"}>
+    <Mono
+      className={className ? `money money--big ${className}` : 'money money--big'}
+      // Its length lets a card-fit font-size (calc with var(--len)) keep a long
+      // amount on one line instead of overflowing. Harmless where unused.
+      style={{ '--len': text.length } as CSSProperties}
+    >
       {split ? (
         <>
           {split[1]}

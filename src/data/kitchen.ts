@@ -142,6 +142,30 @@ export function ticketLines(lines: SentLine[]): TicketLine[] {
   return lines.map((l) => ({ ...l, done: false }));
 }
 
+/**
+ * How long an unbumped ticket stays on the kitchen screen before it clears
+ * itself — so a docket forgotten overnight doesn't linger the next day.
+ */
+export const TICKET_TTL_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * Auto-clears tickets left unbumped past the TTL. They're bumped at the moment
+ * they expired (sent + TTL), not "now", so every device lands on the same value
+ * and the change doesn't keep re-syncing; they go to Done, recallable like any
+ * bump. Returns the same array when nothing has expired, so nothing re-renders.
+ */
+export function expireStaleTickets(tickets: KitchenTicket[], now = Date.now()): KitchenTicket[] {
+  let changed = false;
+  const next = tickets.map((t) => {
+    if (t.bumpedAt === null && now - t.sentAt >= TICKET_TTL_MS) {
+      changed = true;
+      return { ...t, bumpedAt: t.sentAt + TICKET_TTL_MS };
+    }
+    return t;
+  });
+  return changed ? next : tickets;
+}
+
 /** m:ss since `since` — "7:04", "72:10". */
 export function formatElapsed(ms: number): string {
   const total = Math.max(0, Math.floor(ms / 1000));

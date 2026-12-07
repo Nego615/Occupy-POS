@@ -30,6 +30,7 @@ export function AdminItems() {
   const { catalog, categories: allCategories, settings, can, canEditCategory } = usePos();
   const restock = (item: CatalogItem) => needsRestock(item, settings.lowStockDefault);
   const [filter, setFilter] = useState<Filter>('all');
+  const [expanded, setExpanded] = useState<CategoryId | null>(null);
   const [query, setQuery] = useState('');
   const [sort, setSort] = useState('newest');
 
@@ -37,6 +38,16 @@ export function AdminItems() {
   const categories = categoryTree(allCategories)
     .map(({ category }) => category)
     .filter((c) => canEditCategory(c.id));
+  // The filter row shows top categories only; each expands to its own
+  // sub-categories. A category is "main" here if it has no editable parent —
+  // so the kitchen, which may edit a sub but not its parent, still sees a root.
+  const editableIds = new Set(categories.map((c) => c.id));
+  const mains = categories.filter((c) => !c.parentId || !editableIds.has(c.parentId));
+  const subsOf = (id: CategoryId) => categories.filter((c) => c.parentId === id);
+  const expandedMain = expanded ? mains.find((c) => c.id === expanded) : undefined;
+  // Marks the main whose branch the current filter sits in, so you see where you are.
+  const inBranch = (id: CategoryId) =>
+    filter !== 'all' && filter !== 'restock' && inCategory(allCategories, filter, id);
   // Recently added first unless another order is picked, so what was just added is at the top.
   const sorted = sortRows(withAddedOrder(catalog), ITEM_SORTS, sort).map((r) => r.item);
   const mine = wholeMenu ? sorted : sorted.filter((i) => canEditCategory(i.category));
@@ -78,19 +89,65 @@ export function AdminItems() {
         <SortSelect value={sort} onChange={setSort} options={ITEM_SORTS} />
       </div>
 
-      <PillRow label="Filter items" className="admin-items__filters">
-        <Pill active={filter === 'all'} onClick={() => setFilter('all')}>
-          All
-        </Pill>
-        {categories.map((c) => (
-          <Pill key={c.id} active={filter === c.id} onClick={() => setFilter(c.id)}>
-            {categoryPath(allCategories, c.id)}
+      <div className="admin-items__filters">
+        <PillRow label="Filter items by category" className="admin-items__mains">
+          <Pill
+            active={filter === 'all'}
+            onClick={() => {
+              setFilter('all');
+              setExpanded(null);
+            }}
+          >
+            All
           </Pill>
-        ))}
-        <Pill active={filter === 'restock'} onClick={() => setFilter('restock')}>
-          Needs restock <Mono>{restockCount}</Mono>
-        </Pill>
-      </PillRow>
+          {mains.map((c) => {
+            const subs = subsOf(c.id);
+            const open = expanded === c.id;
+            return (
+              <Pill
+                key={c.id}
+                active={inBranch(c.id)}
+                aria-expanded={subs.length > 0 ? open : undefined}
+                onClick={() => {
+                  setFilter(c.id);
+                  // Accordion: open this one (closing any other), or collapse it.
+                  setExpanded(subs.length > 0 && !open ? c.id : null);
+                }}
+              >
+                {c.label}
+                {subs.length > 0 && (
+                  <span
+                    className={open ? 'admin-items__caret admin-items__caret--open' : 'admin-items__caret'}
+                    aria-hidden="true"
+                  />
+                )}
+              </Pill>
+            );
+          })}
+          <Pill
+            active={filter === 'restock'}
+            onClick={() => {
+              setFilter('restock');
+              setExpanded(null);
+            }}
+          >
+            Needs restock <Mono>{restockCount}</Mono>
+          </Pill>
+        </PillRow>
+
+        {expandedMain && subsOf(expandedMain.id).length > 0 && (
+          <PillRow label={`Inside ${expandedMain.label}`} className="admin-items__subs">
+            <Pill active={filter === expandedMain.id} onClick={() => setFilter(expandedMain.id)}>
+              All {expandedMain.label}
+            </Pill>
+            {subsOf(expandedMain.id).map((s) => (
+              <Pill key={s.id} active={filter === s.id} onClick={() => setFilter(s.id)}>
+                {s.label}
+              </Pill>
+            ))}
+          </PillRow>
+        )}
+      </div>
 
       <div className="panel">
         <p className="admin-items__count">

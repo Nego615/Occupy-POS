@@ -12,6 +12,7 @@ import {
   categoryTree,
   parseUnits,
   parseVolume,
+  roundStock,
   stockState,
   titleCase,
   unitsLabel,
@@ -60,8 +61,13 @@ type RecipeDraft = { id: string; itemId: string; amount: string };
 /** A portion's size as a share of one unit ("1/2"), or — for drinks — millilitres poured ("25"). */
 type Measure = 'share' | 'ml';
 
-/** A portion row as typed — strings, like the rest of the draft. */
-type PortionDraft = { id: string; label: string; price: string; units: string };
+/**
+ * A portion row as typed — strings, like the rest of the draft. For a recipe
+ * item, `sizeAmounts` holds any per-ingredient override for this size, keyed by
+ * ingredient id; a blank or missing entry falls back to the base recipe scaled
+ * by the size's share.
+ */
+type PortionDraft = { id: string; label: string; price: string; units: string; sizeAmounts?: Record<string, string> };
 
 let portionSeq = 0;
 
@@ -206,6 +212,9 @@ export function ItemEditor() {
               label: p.label,
               price: p.price.toFixed(activeCurrency().decimals),
               units: rowText(p.units, item.unitSize ? 'ml' : 'share', item.unitSize),
+              sizeAmounts: p.recipe?.length
+                ? Object.fromEntries(p.recipe.map((r) => [r.itemId, String(r.amount)]))
+                : undefined,
             })),
             measure: item.unitSize ? 'ml' : 'share',
             unitSize: item.unitSize !== undefined ? String(item.unitSize) : '',
@@ -249,6 +258,29 @@ export function ItemEditor() {
     recipeError(row, recipeRows.filter((_, j) => j !== i), pourMl(row)),
   );
   const recipeValid = recipeErrors.every((e) => e === null);
+
+  // For a recipe item, the ingredients each size can override the amount of.
+  const recipeIngredients = recipeRows
+    .filter((r) => r.itemId && recipeAmount(r.amount, pourMl(r)) !== null)
+    .map((r) => {
+      const ml = pourMl(r);
+      return { itemId: r.itemId, name: catalog.find((i) => i.id === r.itemId)!.name, ml, base: recipeAmount(r.amount, ml)! };
+    });
+  // A size's default amount of an ingredient — the base scaled by its share.
+  const sizeShare = (row: PortionDraft) => rowUnits(row.units, draft.measure, unitSize) ?? 1;
+  const sizeDefault = (row: PortionDraft, base: number) => roundStock(base * sizeShare(row));
+  const sizeAmountError = (text: string, ml: boolean): string | null => {
+    const t = text.trim();
+    if (!t) return null;
+    const amount = recipeAmount(t, ml);
+    if (amount === null) return ml ? 'ml, like 60.' : 'units, like 0.5.';
+    if (ml ? amount > 10_000 : amount > 10) return ml ? 'Max 10 litres.' : 'Max ten.';
+    return null;
+  };
+  const sizeAmountsValid = draft.portions.every((row) =>
+    recipeIngredients.every((ing) => sizeAmountError(row.sizeAmounts?.[ing.itemId] ?? '', ing.ml) === null),
+  );
+
   const dirty = JSON.stringify(draft) !== JSON.stringify(saved);
   const canSave =
     (creating || dirty) &&
@@ -260,7 +292,8 @@ export function ItemEditor() {
     costValid &&
     parValid &&
     portionsValid &&
-    recipeValid;
+    recipeValid &&
+    sizeAmountsValid;
 
   const setRecipeRow = (index: number, patch: Partial<RecipeDraft>) =>
     set(
@@ -276,6 +309,20 @@ export function ItemEditor() {
     set(
       'portions',
       draft.portions.map((row, i) => (i === index ? { ...row, ...patch } : row)),
+    );
+
+  // A per-size override for one ingredient; clearing it falls back to the
+  // proportional default, and an empty set drops the override entirely.
+  const setSizeAmount = (index: number, itemId: string, value: string) =>
+    set(
+      'portions',
+      draft.portions.map((row, i) => {
+        if (i !== index) return row;
+        const next = { ...(row.sizeAmounts ?? {}) };
+        if (value.trim() === '') delete next[itemId];
+        else next[itemId] = value;
+        return { ...row, sizeAmounts: Object.keys(next).length ? next : undefined };
+      }),
     );
 
   // The first portion starts as a half at half the price — the usual case.
@@ -402,14 +449,27 @@ export function ItemEditor() {
       supplierId: draft.supplierId || undefined,
       parLevel: draft.parLevel === '' ? undefined : Number(draft.parLevel),
       portions: draft.portions.length
-        ? draft.portions.map(
-            (p): Portion => ({
+        ? draft.portions.map((p): Portion => {
+            const share = rowUnits(p.units, draft.measure, unitSize)!;
+            // A size with any typed override freezes its own full recipe — every
+            // ingredient at its override, or the proportional default.
+            const overridden =
+              recipeIngredients.length > 0 &&
+              recipeIngredients.some((ing) => (p.sizeAmounts?.[ing.itemId] ?? '').trim() !== '');
+            const recipe = overridden
+              ? recipeIngredients.map((ing): RecipePart => {
+                  const typed = p.sizeAmounts?.[ing.itemId]?.trim();
+                  return { itemId: ing.itemId, amount: typed ? recipeAmount(typed, ing.ml)! : roundStock(ing.base * share) };
+                })
+              : undefined;
+            return {
               id: p.id,
               label: p.label.trim(),
               price: Number.parseFloat(p.price),
-              units: rowUnits(p.units, draft.measure, unitSize)!,
-            }),
-          )
+              units: share,
+              ...(recipe ? { recipe } : {}),
+            };
+          })
         : undefined,
       unitSize,
       recipe: recipeRows.length
@@ -780,7 +840,7 @@ export function ItemEditor() {
               {draft.measure === 'ml' && (
                 <>
                   <label htmlFor="item-unit-size">from a</label>
-                  <div className="price-input portions__size">
+                  <div className="price-input portions__unit">
                     <input
                       id="item-unit-size"
                       className="mono"
@@ -790,6 +850,7 @@ export function ItemEditor() {
                       placeholder="750"
                       onChange={(e) => set('unitSize', e.target.value)}
                       aria-invalid={!unitSizeValid}
+                      aria-describedby={!unitSizeValid ? 'item-unit-size-err' : undefined}
                     />
                     <span className="price-input__symbol mono" aria-hidden="true">
                       ml
@@ -799,76 +860,157 @@ export function ItemEditor() {
                 </>
               )}
             </div>
-            {!unitSizeValid && <p className="field__error">Enter how much one unit holds in ml, like 750 for a bottle.</p>}
+            {!unitSizeValid && (
+              <p className="field__error" id="item-unit-size-err">
+                Enter how much one unit holds in ml, like 750 for a bottle.
+              </p>
+            )}
             {draft.portions.length > 0 && (
-              <div className="portions__head" aria-hidden="true">
-                <span>Name</span>
-                <span>Price</span>
-                <span>{draft.measure === 'ml' ? 'Pours' : 'Share of a unit'}</span>
+              <div className="portions__list">
+                {draft.portions.map((row, i) => {
+                  const err = portionErrors[i];
+                  const errId = `${row.id}-err`;
+                  const named = row.label.trim();
+                  const describe = err ? errId : undefined;
+                  return (
+                    <fieldset key={row.id} className="portion">
+                      <legend className="sr-only">{named ? `Size: ${named}` : `Size ${i + 1}`}</legend>
+
+                      <div className="portion__top">
+                        <div className="portion__field portion__field--name">
+                          <label className="portion__label" htmlFor={`${row.id}-name`}>
+                            Name
+                          </label>
+                          <input
+                            id={`${row.id}-name`}
+                            type="text"
+                            value={row.label}
+                            maxLength={20}
+                            placeholder="Half"
+                            onChange={(e) => setPortion(i, { label: e.target.value })}
+                            aria-invalid={err !== null}
+                            aria-describedby={describe}
+                          />
+                        </div>
+                        <button
+                          type="button"
+                          className="portions__remove"
+                          onClick={() => set('portions', draft.portions.filter((_, j) => j !== i))}
+                          aria-label={`Remove ${named || `size ${i + 1}`}`}
+                        >
+                          <span aria-hidden="true">×</span>
+                        </button>
+                      </div>
+
+                      <div className="portion__nums">
+                        <div className="portion__field">
+                          <label className="portion__label" htmlFor={`${row.id}-price`}>
+                            Price
+                          </label>
+                          <div className="price-input">
+                            <span className="price-input__symbol mono" aria-hidden="true">
+                              {activeCurrency().symbol}
+                            </span>
+                            <input
+                              id={`${row.id}-price`}
+                              className="mono"
+                              type="text"
+                              inputMode="decimal"
+                              value={row.price}
+                              onChange={(e) => setPortion(i, { price: e.target.value.trim() })}
+                              aria-invalid={err !== null}
+                              aria-describedby={describe}
+                            />
+                          </div>
+                        </div>
+                        <div className="portion__field">
+                          <label className="portion__label" htmlFor={`${row.id}-units`}>
+                            {draft.measure === 'ml' ? 'Pours' : 'Share of a unit'}
+                          </label>
+                          {draft.measure === 'ml' ? (
+                            <div className="price-input">
+                              <input
+                                id={`${row.id}-units`}
+                                className="mono"
+                                type="text"
+                                inputMode="decimal"
+                                value={row.units}
+                                placeholder="25"
+                                onChange={(e) => setPortion(i, { units: e.target.value })}
+                                aria-invalid={err !== null}
+                                aria-describedby={describe}
+                              />
+                              <span className="price-input__symbol mono" aria-hidden="true">
+                                ml
+                              </span>
+                            </div>
+                          ) : (
+                            <input
+                              id={`${row.id}-units`}
+                              className="mono"
+                              type="text"
+                              value={row.units}
+                              placeholder="1/2"
+                              onChange={(e) => setPortion(i, { units: e.target.value })}
+                              aria-invalid={err !== null}
+                              aria-describedby={describe}
+                            />
+                          )}
+                        </div>
+                      </div>
+
+                      {err && (
+                        <p className="portion__error" id={errId}>
+                          {err}
+                        </p>
+                      )}
+
+                      {recipeIngredients.length > 0 && (
+                        <div className="portion__uses">
+                          <span className="portion__uses-label" id={`${row.id}-uses`}>
+                            {named ? `Each ${named.toLowerCase()} uses` : 'Each one uses'}
+                          </span>
+                          <div className="portion__ingredients" role="group" aria-labelledby={`${row.id}-uses`}>
+                            {recipeIngredients.map((ing) => {
+                              const ingErr = sizeAmountError(row.sizeAmounts?.[ing.itemId] ?? '', ing.ml);
+                              const ingId = `${row.id}-${ing.itemId}`;
+                              return (
+                                <div key={ing.itemId} className="portion__ingredient">
+                                  <label className="portion__ingredient-name" htmlFor={ingId}>
+                                    {ing.name}
+                                  </label>
+                                  <div className="price-input">
+                                    <input
+                                      id={ingId}
+                                      className="mono"
+                                      type="text"
+                                      inputMode="decimal"
+                                      value={row.sizeAmounts?.[ing.itemId] ?? ''}
+                                      placeholder={String(sizeDefault(row, ing.base))}
+                                      onChange={(e) => setSizeAmount(i, ing.itemId, e.target.value)}
+                                      aria-invalid={ingErr !== null}
+                                      aria-describedby={ingErr ? `${ingId}-err` : undefined}
+                                    />
+                                    <span className="price-input__symbol mono" aria-hidden="true">
+                                      {ing.ml ? 'ml' : 'units'}
+                                    </span>
+                                  </div>
+                                  {ingErr && (
+                                    <span className="portion__error" id={`${ingId}-err`}>
+                                      {ingErr}
+                                    </span>
+                                  )}
+                                </div>
+                              );
+                            })}
+                          </div>
+                        </div>
+                      )}
+                    </fieldset>
+                  );
+                })}
               </div>
             )}
-            {draft.portions.map((row, i) => (
-              <div key={row.id} className="portions__item">
-                <div className="portions__row">
-                  <input
-                    type="text"
-                    value={row.label}
-                    maxLength={20}
-                    placeholder="Half"
-                    onChange={(e) => setPortion(i, { label: e.target.value })}
-                    aria-label={`Portion ${i + 1} name`}
-                    aria-invalid={portionErrors[i] !== null}
-                  />
-                  <div className="price-input">
-                    <span className="price-input__symbol mono" aria-hidden="true">
-                      {activeCurrency().symbol}
-                    </span>
-                    <input
-                      className="mono"
-                      type="text"
-                      inputMode="decimal"
-                      value={row.price}
-                      onChange={(e) => setPortion(i, { price: e.target.value.trim() })}
-                      aria-label={`Portion ${i + 1} price`}
-                    />
-                  </div>
-                  {draft.measure === 'ml' ? (
-                    <div className="price-input">
-                      <input
-                        className="mono"
-                        type="text"
-                        inputMode="decimal"
-                        value={row.units}
-                        placeholder="25"
-                        onChange={(e) => setPortion(i, { units: e.target.value })}
-                        aria-label={`Portion ${i + 1} millilitres`}
-                      />
-                      <span className="price-input__symbol mono" aria-hidden="true">
-                        ml
-                      </span>
-                    </div>
-                  ) : (
-                    <input
-                      className="mono"
-                      type="text"
-                      value={row.units}
-                      placeholder="1/2"
-                      onChange={(e) => setPortion(i, { units: e.target.value })}
-                      aria-label={`Portion ${i + 1} share of one unit`}
-                    />
-                  )}
-                  <button
-                    type="button"
-                    className="portions__remove"
-                    onClick={() => set('portions', draft.portions.filter((_, j) => j !== i))}
-                    aria-label={`Remove portion ${row.label.trim() || i + 1}`}
-                  >
-                    <span aria-hidden="true">×</span>
-                  </button>
-                </div>
-                {portionErrors[i] && <p className="field__error">{portionErrors[i]}</p>}
-              </div>
-            ))}
             <div>
               <Button variant="secondary" size="sm" onClick={addPortion}>
                 Add a portion

@@ -473,7 +473,7 @@
   font-weight: 700;
 }
 
-@media (max-width: 1180px) {
+@container admin (max-width: 900px) {
   .inv-layout {
     grid-template-columns: minmax(0, 1fr);
   }
@@ -573,7 +573,7 @@
   font-size: 13px;
 }
 
-@media (max-width: 600px) {
+@container admin (max-width: 520px) {
   .inv-tiles {
     grid-template-columns: minmax(0, 1fr);
   }

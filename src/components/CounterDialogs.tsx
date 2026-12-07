@@ -3,10 +3,10 @@ import './CounterDialogs.css';
 import { ApprovalDialog } from './ApprovalDialog';
 import { Button } from './Button';
 import { Money, formatMoney } from './Mono';
-import { servings, shareLabel, stockFits, type CatalogItem } from '../data/catalog';
+import { servings, shareLabel, type CatalogItem } from '../data/catalog';
 import { bestPromo } from '../data/deals';
 import type { DocketKind } from './PrintableSlip';
-import { discountLabel, discountOff, itemQuantities, portionLine, type ManualDiscount } from '../lib/cart';
+import { discountLabel, discountOff, lineFits, portionLine, type ManualDiscount } from '../lib/cart';
 import { activeCurrency, isAmountText } from '../lib/currency';
 import { usePos } from '../lib/store';
 
@@ -162,8 +162,7 @@ export function PriceDialog({
  * or a portion. Servings there isn't enough stock left for are greyed out.
  */
 export function PortionDialog({ item, onClose }: { item: CatalogItem | null; onClose: () => void }) {
-  const { cart, promotions, categories, addItem } = usePos();
-  const inCart = item ? (itemQuantities(cart).get(item.id) ?? 0) : 0;
+  const { cart, catalog, promotions, categories, addItem } = usePos();
   const promo = item ? bestPromo(promotions, item, new Date(), categories) : null;
 
   return (
@@ -171,8 +170,11 @@ export function PortionDialog({ item, onClose }: { item: CatalogItem | null; onC
       <div className="portion-options">
         {item &&
           servings(item).map((s) => {
-            const line = portionLine(item, s, promo);
-            const fits = stockFits(item, inCart, s.units);
+            // Ingredient-aware: a recipe dish's size is sold out when its pour
+            // (its own or the base scaled) can't be covered; a plain item uses
+            // its own stock. Both go through lineFits.
+            const line = portionLine(item, s, promo, catalog);
+            const fits = lineFits(cart, line, catalog);
             return (
               <button
                 key={s.id}

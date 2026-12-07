@@ -1,4 +1,4 @@
-import { STOCK_SLACK, WHOLE, recipePours, stockFits, type AddOnPick, type CatalogItem, type Portion, type Pour } from '../data/catalog';
+import { STOCK_SLACK, WHOLE, servingPours, stockFits, type AddOnPick, type CatalogItem, type Portion, type Pour } from '../data/catalog';
 import { discounted, type Promotion, type SetMeal } from '../data/deals';
 import { formatCurrency, roundMoney } from './currency';
 
@@ -96,8 +96,9 @@ export function portionLine(
 ): Omit<CartLine, 'qty'> {
   const whole = !portion || portion.id === WHOLE;
   const listPrice = whole ? item.price : portion.price;
-  // A recipe whose ingredients have all left the catalog draws the item itself.
-  const poured = item.recipe?.length && catalog ? recipePours(item, catalog) : [];
+  // The size's own pour, already its per-serving amount. A recipe whose
+  // ingredients have all left the catalog draws the item itself.
+  const poured = item.recipe?.length && catalog ? servingPours(item, whole ? null : portion, catalog) : [];
   const pours = poured.length > 0 ? poured : undefined;
   const base: Omit<CartLine, 'qty'> = {
     ...(whole
@@ -107,7 +108,9 @@ export function portionLine(
           itemId: item.id,
           name: `${item.name} (${portion.label})`,
           unitPrice: portion.price,
-          units: portion.units,
+          // A recipe line's draw is baked into `pours`; only a plain portioned
+          // item needs its stock share carried here.
+          ...(pours ? {} : { units: portion.units }),
         }),
     ...(pours ? { pours } : {}),
   };

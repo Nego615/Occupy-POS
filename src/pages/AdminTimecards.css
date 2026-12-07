@@ -193,7 +193,7 @@
   width: 72px;
 }
 
-@media (max-width: 1180px) {
+@container admin (max-width: 860px) {
   .timecards__top {
     grid-template-columns: minmax(0, 1fr);
   }

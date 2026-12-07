@@ -226,7 +226,9 @@
   color: var(--ink-soft);
 }
 
-@media (max-width: 1180px) {
+/* The six-column row needs ~1000px; below that it wraps to a compact
+   two-row card. Keyed to the content column, not the window. */
+@container admin (max-width: 1000px) {
   .staff-row {
     grid-template-columns: minmax(200px, 1fr) 140px 140px;
   }
@@ -236,7 +238,7 @@
   }
 }
 
-@media (max-width: 600px) {
+@container admin (max-width: 560px) {
   .staff-row {
     grid-template-columns: minmax(0, 1fr);
     gap: 6px;

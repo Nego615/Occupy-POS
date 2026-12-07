@@ -27,9 +27,18 @@ export function RetailItems() {
   const navigate = useNavigate();
   const { catalog, products, categories, settings } = usePos();
   const [filter, setFilter] = useState<Filter>('all');
+  const [expanded, setExpanded] = useState<CategoryId | null>(null);
   const [query, setQuery] = useState('');
   const [sort, setSort] = useState('newest');
   const restock = (item: CatalogItem) => stockState(item, settings.lowStockDefault) !== 'in';
+
+  // The filter row shows top categories only; each expands to its sub-categories.
+  const flatCats = categoryTree(categories).map(({ category }) => category);
+  const mains = flatCats.filter((c) => !c.parentId);
+  const subsOf = (id: CategoryId) => flatCats.filter((c) => c.parentId === id);
+  const expandedMain = expanded ? mains.find((c) => c.id === expanded) : undefined;
+  const inBranch = (id: CategoryId) =>
+    filter !== 'all' && filter !== 'restock' && inCategory(categories, filter, id);
 
   // Recently added first unless another order is picked, so what was just added is at the top.
   const productName = (i: CatalogItem) => (i.productId ? products.find((p) => p.id === i.productId)?.name : undefined);
@@ -79,19 +88,64 @@ export function RetailItems() {
         <SortSelect value={sort} onChange={setSort} options={ITEM_SORTS} />
       </div>
 
-      <PillRow label="Filter products" className="admin-items__filters">
-        <Pill active={filter === 'all'} onClick={() => setFilter('all')}>
-          All
-        </Pill>
-        {categoryTree(categories).map(({ category: c }) => (
-          <Pill key={c.id} active={filter === c.id} onClick={() => setFilter(c.id)}>
-            {categoryPath(categories, c.id)}
+      <div className="admin-items__filters">
+        <PillRow label="Filter products by category" className="admin-items__mains">
+          <Pill
+            active={filter === 'all'}
+            onClick={() => {
+              setFilter('all');
+              setExpanded(null);
+            }}
+          >
+            All
           </Pill>
-        ))}
-        <Pill active={filter === 'restock'} onClick={() => setFilter('restock')}>
-          Needs restock <Mono>{restockCount}</Mono>
-        </Pill>
-      </PillRow>
+          {mains.map((c) => {
+            const subs = subsOf(c.id);
+            const open = expanded === c.id;
+            return (
+              <Pill
+                key={c.id}
+                active={inBranch(c.id)}
+                aria-expanded={subs.length > 0 ? open : undefined}
+                onClick={() => {
+                  setFilter(c.id);
+                  setExpanded(subs.length > 0 && !open ? c.id : null);
+                }}
+              >
+                {c.label}
+                {subs.length > 0 && (
+                  <span
+                    className={open ? 'admin-items__caret admin-items__caret--open' : 'admin-items__caret'}
+                    aria-hidden="true"
+                  />
+                )}
+              </Pill>
+            );
+          })}
+          <Pill
+            active={filter === 'restock'}
+            onClick={() => {
+              setFilter('restock');
+              setExpanded(null);
+            }}
+          >
+            Needs restock <Mono>{restockCount}</Mono>
+          </Pill>
+        </PillRow>
+
+        {expandedMain && subsOf(expandedMain.id).length > 0 && (
+          <PillRow label={`Inside ${expandedMain.label}`} className="admin-items__subs">
+            <Pill active={filter === expandedMain.id} onClick={() => setFilter(expandedMain.id)}>
+              All {expandedMain.label}
+            </Pill>
+            {subsOf(expandedMain.id).map((s) => (
+              <Pill key={s.id} active={filter === s.id} onClick={() => setFilter(s.id)}>
+                {s.label}
+              </Pill>
+            ))}
+          </PillRow>
+        )}
+      </div>
 
       <div className="panel">
         <p className="admin-items__count">
