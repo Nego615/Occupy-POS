@@ -136,3 +136,46 @@
   font-size: 13px;
   color: var(--occupied);
 }
+
+/* "Forgot your PIN?" under the keypad. */
+.signin__forgot {
+  margin-top: 18px;
+}
+
+/* PIN recovery — the list of owners/managers to reset. */
+.recover__who {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  border: none;
+}
+
+.recover__who-opt {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: var(--hit-area);
+  padding: 8px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.recover__who-opt--on {
+  border-color: var(--ink);
+}
+
+.recover__who-opt input {
+  accent-color: var(--ink);
+}
+
+.recover__who-role {
+  margin-left: auto;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--ink-soft);
+}

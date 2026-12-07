@@ -6,8 +6,10 @@ import { BrandMark } from '../components/BrandMark';
 import { Button } from '../components/Button';
 import { Mono } from '../components/Mono';
 import { PinPad } from '../components/PinPad';
+import { PinRecovery } from '../components/PinRecovery';
 import { homePath, rolesLabel } from '../data/staff';
 import { usePos } from '../lib/store';
+import { supabase } from '../lib/supabase';
 import { useClock } from '../lib/useClock';
 
 const LOCK_SECONDS = 30;
@@ -24,7 +26,7 @@ export function SignIn() {
   const location = useLocation();
   const { me, signIn, signOut, shifts, clockIn, settings } = usePos();
   const { date, time } = useClock();
-  const [step, setStep] = useState<'pin' | 'clock'>('pin');
+  const [step, setStep] = useState<'pin' | 'clock' | 'recover'>('pin');
   const [failures, setFailures] = useState(0);
   const [lockedUntil, setLockedUntil] = useState<number | null>(null);
   const [secondsLeft, setSecondsLeft] = useState(0);
@@ -96,7 +98,9 @@ export function SignIn() {
           </div>
         </div>
 
-        {step === 'pin' || !me ? (
+        {step === 'recover' ? (
+          <PinRecovery onClose={() => setStep('pin')} />
+        ) : step === 'pin' || !me ? (
           <>
             <h1 className="signin__title">Sign in</h1>
             <p className="signin__sub">Enter your 4-digit staff PIN.</p>
@@ -109,6 +113,13 @@ export function SignIn() {
                   : null
               }
             />
+            {/* No admin on hand? Prove the shop account to reset a PIN. Only
+                when there's an account to check against. */}
+            {supabase && (
+              <button type="button" className="signin__not-me signin__forgot" onClick={() => setStep('recover')}>
+                Forgot your PIN?
+              </button>
+            )}
           </>
         ) : (
           <div className="signin__clock">

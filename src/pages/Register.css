@@ -35,6 +35,9 @@
   top: 0;
   z-index: 5;
   padding-top: 20px;
+  /* Holds the category rows' bottom margin inside the sticky sand, so tiles
+     scrolling underneath stay hidden and clear the buttons by a clean gap. */
+  padding-bottom: 12px;
   background: var(--sand);
 }
 

@@ -41,6 +41,7 @@ import {
   addSent,
   seedTickets,
   startTicket,
+  expireStaleTickets,
   takeVoids,
   ticketLines,
   unsentLines,
@@ -832,6 +833,15 @@ export function PosProvider({
   const [kitchenTickets, setKitchenTickets] = useState<KitchenTicket[]>(() =>
     restored(snapshot, 'kitchenTickets', () => seedTickets().sort((a, b) => a.sentAt - b.sentAt)),
   );
+  // A ticket left unbumped for a day clears itself off the kitchen screen, so a
+  // docket forgotten overnight isn't still up the next morning. Checked on load
+  // and every few minutes; a no-op when nothing's expired.
+  useEffect(() => {
+    const sweep = () => setKitchenTickets((prev) => expireStaleTickets(prev));
+    sweep();
+    const id = window.setInterval(sweep, 5 * 60_000);
+    return () => window.clearInterval(id);
+  }, []);
   // Order and ticket numbers carry on from the highest saved — shared with
   // the other screens when synced, so two tills never hand out the same one.
   const nextOrderId = useNextId(

@@ -85,6 +85,8 @@
   border-radius: 26px;
   background: var(--panel);
   color: var(--on-panel);
+  /* So the headline amount can size itself to this card's width (cqi). */
+  container-type: inline-size;
 }
 
 .ov-balance__head {
@@ -97,9 +99,13 @@
 }
 
 .ov-balance__amount {
-  font-size: clamp(40px, 4.4vw, 58px);
+  /* One line, always. The size is the card width divided by the amount's
+     length (var(--len), set by BigMoney), so a long figure shrinks to fit the
+     card instead of wrapping or spilling; short figures stay at the cap. */
+  font-size: clamp(22px, calc(145cqi / var(--len, 10)), 58px);
   font-weight: 700;
   line-height: 1;
+  white-space: nowrap;
 }
 
 .ov-balance__amount .money__cents {
@@ -171,6 +177,8 @@
   background: var(--marigold);
   color: var(--on-marigold);
   text-decoration: none;
+  /* So the total sizes to this card's width (cqi), not the window. */
+  container-type: inline-size;
 }
 
 
@@ -189,9 +197,12 @@
 
 .ov-tabs__amount {
   margin-top: 10px;
-  font-size: 42px;
+  /* One line, always — sized to the card width over the amount's length so a
+     busy night's total shrinks to fit rather than pushing past the edge. */
+  font-size: clamp(18px, calc(145cqi / var(--len, 10)), 42px);
   font-weight: 700;
   line-height: 1;
+  white-space: nowrap;
 }
 
 .ov-tabs__meta {
@@ -248,6 +259,8 @@
   background: var(--paper);
   color: var(--ink);
   text-decoration: none;
+  /* So the profit figure sizes to this card's width (cqi), not the window. */
+  container-type: inline-size;
 }
 
 .ov-profit:hover {
@@ -260,9 +273,11 @@
 }
 
 .ov-profit__amount {
-  font-size: 40px;
+  /* One line, always — card width over the amount's length, capped. */
+  font-size: clamp(18px, calc(145cqi / var(--len, 10)), 40px);
   font-weight: 700;
   line-height: 1;
+  white-space: nowrap;
   color: var(--open);
 }
 
@@ -507,7 +522,7 @@
   color: var(--ink-soft);
 }
 
-@media (max-width: 1100px) {
+@container admin (max-width: 820px) {
   .ov__top {
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   }
@@ -517,7 +532,7 @@
   }
 }
 
-@media (max-width: 800px) {
+@container admin (max-width: 560px) {
   .ov__top,
   .ov__mid,
   .ov__low {

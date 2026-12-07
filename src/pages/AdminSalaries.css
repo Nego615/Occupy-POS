@@ -255,13 +255,13 @@
   color: var(--occupied);
 }
 
-@media (max-width: 1180px) {
+@container admin (max-width: 820px) {
   .pay-cols {
     grid-template-columns: minmax(0, 1fr);
   }
 }
 
-@media (max-width: 600px) {
+@container admin (max-width: 480px) {
   .pay-tiles {
     grid-template-columns: minmax(0, 1fr);
   }

@@ -83,7 +83,33 @@ export type Portion = {
   price: number;
   /** How much of one stock unit it uses — 0.5 for a half, 0.25 for a quarter. */
   units: number;
+  /**
+   * For a recipe item, this size's own ingredient amounts — a half-chicken
+   * dish that uses half a chicken but the same rub. Overrides the base recipe
+   * for this size; unset means the base recipe scaled by `units`.
+   */
+  recipe?: RecipePart[];
 };
+
+/**
+ * What one serving of `item` at `portion` pours off stock. A size with its own
+ * recipe pours exactly that; otherwise the base recipe scaled by the size's
+ * share. The whole serving (null or WHOLE) pours the base recipe as is.
+ */
+export function servingPours(
+  item: CatalogItem,
+  portion: Portion | null,
+  catalog: CatalogItem[],
+): Pour[] {
+  if (!item.recipe?.length) return [];
+  const whole = !portion || portion.id === WHOLE;
+  if (!whole && portion.recipe?.length) {
+    return recipePours({ ...item, recipe: portion.recipe }, catalog);
+  }
+  const base = recipePours(item, catalog);
+  const share = whole ? 1 : portion.units;
+  return share === 1 ? base : base.map((p) => ({ ...p, units: roundStock(p.units * share) }));
+}
 
 export const LOW_STOCK_DEFAULT = 5;
 

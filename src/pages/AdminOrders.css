@@ -264,7 +264,7 @@
   overflow: hidden;
 }
 
-@media (max-width: 1180px) {
+@container admin (max-width: 900px) {
   .orders-stats,
   .orders-stats--no-tips {
     grid-template-columns: repeat(3, 1fr);
@@ -280,7 +280,7 @@
   }
 }
 
-@media (max-width: 600px) {
+@container admin (max-width: 520px) {
   .orders-stats,
   .orders-stats--no-tips {
     grid-template-columns: repeat(2, 1fr);

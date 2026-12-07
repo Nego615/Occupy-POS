@@ -58,7 +58,40 @@
 }
 
 .admin-items__filters {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
   margin-bottom: 16px;
+}
+
+/* The expanded category's sub-categories, set in a touch so they read as a
+   second level under the one that's open. */
+.admin-items__subs {
+  padding-left: 12px;
+  border-left: 2px solid var(--line);
+}
+
+/* A chevron on categories that open; it turns down when expanded. */
+.admin-items__caret {
+  display: inline-block;
+  margin-left: 7px;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.admin-items__caret::before {
+  content: '\203A'; /* › */
+  display: inline-block;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .admin-items__caret::before {
+    transition: transform 140ms ease;
+  }
+}
+
+.admin-items__caret--open::before {
+  transform: rotate(90deg);
 }
 
 .admin-items__empty {
